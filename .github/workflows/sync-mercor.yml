@@ -1,0 +1,41 @@
+name: Sync Mercor Listings
+
+on:
+  schedule:
+    - cron: "0 */6 * * *" # Runs every 6 hours (UTC)
+  workflow_dispatch:       # Lets you run it manually anytime
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Mercor listings and push to Google Sheet
+        run: |
+          node -e '
+            (async () => {
+              const res = await fetch("https://aws.api.mercor.com/work/listings-explore-page", {
+                headers: {
+                  "Accept": "application/json",
+                  "Origin": "https://work.mercor.com",
+                  "Referer": "https://work.mercor.com/"
+                }
+              });
+              if (!res.ok) throw new Error("Mercor fetch failed: " + res.status);
+              const data = await res.json();
+
+              const pushRes = await fetch(process.env.WEB_APP_URL, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                  token: process.env.SYNC_TOKEN,
+                  listings: data.listings
+                })
+              });
+              const text = await pushRes.text();
+              console.log("Apps Script response:", pushRes.status, text);
+              if (!pushRes.ok) process.exit(1);
+            })();
+          '
+        env:
+          WEB_APP_URL: ${{ secrets.WEB_APP_URL }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
